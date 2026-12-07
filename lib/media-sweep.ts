@@ -35,12 +35,13 @@ import { cloudinaryConfig } from '@/lib/cloudinary'
 export const SWEEP_BUCKETS = ['uploads', 'chat-attachments'] as const
 export const SWEEP_GRACE_HOURS = 24
 // Photos that belong to a customer's request or order, or to a QC check
-// (uploads/requests/…, uploads/qc/…). These are the ones staff and customers
+// (uploads/requests/…, uploads/qc/…), and the photos staff attach to an
+// order item or product (uploads/products/…). These are the ones staff and customers
 // still need weeks or months later, so if the link scan ever misses one
 // (a new column shape, a path stored without its full URL) it must not be
 // deleted after a day. They are only removed once they're this old AND
 // nothing points to them.
-export const PROTECTED_PREFIXES = ['uploads/requests/', 'uploads/qc/'] as const
+export const PROTECTED_PREFIXES = ['uploads/requests/', 'uploads/qc/', 'uploads/products/'] as const
 export const PROTECTED_GRACE_DAYS = 365
 const ABORT_RATIO = 0.5
 const ABORT_MIN_FILES = 20
