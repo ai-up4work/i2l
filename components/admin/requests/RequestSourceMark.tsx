@@ -1,17 +1,17 @@
 // components/admin/requests/RequestSourceMark.tsx
 //
-// Visual anchor for a request card. A request has no catalog product
-// image, but its first item often has a customer-submitted screenshot —
-// that's the closest thing to a "product photo" a request has, so it
-// takes priority. Falls back to a domain monogram tile when no
-// screenshot exists yet, OR when the screenshot URL fails to actually
-// load (broken link, expired hotlink, etc.) — onError flips imgFailed
-// so a dead image degrades to the monogram instead of showing raw
-// broken-image alt text in the card.
+// Visual anchor for a request card. Picks the first picture that actually
+// loads, in this order:
+//   1. the customer's screenshot,
+//   2. the product photo staff set on the item (productImageUrl),
+//   3. a domain monogram tile (the site's first letter).
+// A link that is dead (deleted file, expired hotlink) is skipped, so the
+// card never shows a broken-image icon or raw alt text. The "already failed
+// before React attached onError" case (server-rendered <img> that 404s
+// early) is caught by checking the element once it mounts.
 "use client"
 
-import { useState } from "react"
-import Image from "next/image"
+import { useEffect, useRef, useState } from "react"
 
 const PALETTE = [
   { bg: "bg-teal-deep/12", text: "text-teal-deep", ring: "ring-teal-deep/20" },
@@ -32,29 +32,46 @@ function hashDomain(domain: string) {
 export function RequestSourceMark({
   domain,
   screenshotUrl,
+  fallbackImageUrl,
   itemCount,
   breached,
   className = "",
 }: {
   domain: string
-  /** Customer-submitted screenshot for the first item, if any — shown in place of the monogram when present and loadable. */
+  /** Customer-submitted screenshot for the first item, if any — tried first. */
   screenshotUrl?: string
+  /** Staff-set product photo for the first item — used when there's no (working) screenshot. */
+  fallbackImageUrl?: string
   itemCount?: number
   breached?: boolean
   className?: string
 }) {
-  const [imgFailed, setImgFailed] = useState(false)
+  const candidates = [screenshotUrl, fallbackImageUrl].filter((u, i, all): u is string => Boolean(u?.trim()) && all.indexOf(u) === i)
+  const key = candidates.join("|")
+  const [failed, setFailed] = useState<Record<string, true>>({})
+  // New links (e.g. staff just set a photo) get a fresh chance.
+  useEffect(() => setFailed({}), [key])
+  const imgRef = useRef<HTMLImageElement>(null)
+  const src = candidates.find((u) => !failed[u])
 
-  if (screenshotUrl && !imgFailed) {
+  // An <img> that errored before hydration never calls onError — check it.
+  useEffect(() => {
+    const el = imgRef.current
+    if (src && el && el.complete && el.naturalWidth === 0) setFailed((f) => ({ ...f, [src]: true }))
+  }, [src])
+
+  if (src) {
     return (
       <div className={`relative h-full w-full overflow-hidden rounded-xl bg-ink/5 ${className}`}>
-        <Image
-          src={screenshotUrl}
-          alt="Customer-submitted reference"
-          onError={() => setImgFailed(true)}
+        {/* Plain <img>: these are arbitrary hosts, so next/image's per-host allowlist doesn't fit. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          key={src}
+          ref={imgRef}
+          src={src}
+          alt=""
+          onError={() => setFailed((f) => ({ ...f, [src]: true }))}
           className="h-full w-full object-cover"
-          width={100}
-          height={100}
         />
         {breached && (
           <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-rose-600 ring-2 ring-white" />

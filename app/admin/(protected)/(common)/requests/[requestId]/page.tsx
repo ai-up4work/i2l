@@ -9,6 +9,7 @@ import { FaWhatsapp } from "react-icons/fa"
 import WhatsAppHandoffDialog from "@/components/admin/chat/WhatsAppHandoffDialog"
 import { formatPhone } from "@/lib/whatsapp/verification"
 import NotifiedBreakpoint from "@/components/admin/chat/NotifiedBreakpoint"
+import { swapToNoPhoto } from "@/lib/image-fallback"
 import { findNotifiedMark } from "@/lib/chat/notified-breakpoint"
 import {
   ArrowLeft,
@@ -1042,8 +1043,9 @@ export default function RequestDetailPage() {
                       <div className="mt-2 flex items-start gap-3">
                         <img
                           src={item.screenshotUrl}
-                          alt="Product photo"
-                          className="max-h-64 rounded-lg border border-ink/10 object-cover"
+                          alt="Customer's screenshot (no longer available)"
+                          onError={swapToNoPhoto}
+                          className="max-h-64 min-h-16 min-w-16 rounded-lg border border-ink/10 object-cover"
                         />
                         {canWork && isOpen && (
                           <label

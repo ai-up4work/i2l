@@ -232,6 +232,7 @@ export default function RequestsPage() {
                     <RequestSourceMark
                       domain={primaryDomain}
                       screenshotUrl={r.items[0]?.screenshotUrl}
+                      fallbackImageUrl={r.items[0]?.productImageUrl}
                       itemCount={r.items.length}
                       breached={r.slaBreached}
                     />
