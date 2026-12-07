@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { swapToNoPhoto } from '@/lib/image-fallback'
 import { ChevronRight, Clock } from 'lucide-react'
 import { StatusPill, type StatusTone } from '@/components/admin/warehouse/status-pill'
 import {
@@ -32,7 +33,7 @@ function ItemThumbStack({ items }: { items: AdminOrderItem[] }) {
               a configured remote pattern for every host — plain <img> avoids that per-host allowlist
               friction for a purely decorative thumbnail. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={item.image} alt="" className="h-full w-full object-cover" />
+          <img src={item.image} alt="" onError={swapToNoPhoto} className="h-full w-full object-cover" />
         </div>
       ))}
       {overflow > 0 && (

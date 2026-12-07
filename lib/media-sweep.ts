@@ -34,6 +34,14 @@ import { cloudinaryConfig } from '@/lib/cloudinary'
 
 export const SWEEP_BUCKETS = ['uploads', 'chat-attachments'] as const
 export const SWEEP_GRACE_HOURS = 24
+// Photos that belong to a customer's request or order, or to a QC check
+// (uploads/requests/…, uploads/qc/…). These are the ones staff and customers
+// still need weeks or months later, so if the link scan ever misses one
+// (a new column shape, a path stored without its full URL) it must not be
+// deleted after a day. They are only removed once they're this old AND
+// nothing points to them.
+export const PROTECTED_PREFIXES = ['uploads/requests/', 'uploads/qc/'] as const
+export const PROTECTED_GRACE_DAYS = 365
 const ABORT_RATIO = 0.5
 const ABORT_MIN_FILES = 20
 const SAMPLE_SIZE = 24
@@ -302,7 +310,9 @@ export async function runMediaSweep({ dryRun = false, force = false, trigger = '
         continue
       }
       const created = Date.parse(f.createdAt)
-      if (!Number.isFinite(created) || created > cutoff) {
+      const protectedCutoff = Date.now() - PROTECTED_GRACE_DAYS * 86_400_000
+      const isProtected = f.source === 'supabase' && PROTECTED_PREFIXES.some((p) => `${f.group}/${f.id}`.startsWith(p))
+      if (!Number.isFinite(created) || created > cutoff || (isProtected && created > protectedCutoff)) {
         report.tooNew++
         continue
       }

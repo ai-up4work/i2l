@@ -12,6 +12,7 @@
 import { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import type { OrderItem } from "@/types/admin"
+import { swapToNoPhoto } from "@/lib/image-fallback"
 
 const FALLBACK_IMAGE =
   "https://images.pexels.com/photos/5632402/pexels-photo-5632402.jpeg?auto=compress&cs=tinysrgb&w=400&h=400&fit=crop"
@@ -57,7 +58,7 @@ function AnimatedCard({
         isFront ? "cursor-pointer" : "pointer-events-none"
       }`}
     >
-      <img src={image} alt={item.title} className="h-full w-full select-none object-cover" />
+      <img src={image} alt="" onError={swapToNoPhoto} className="h-full w-full select-none object-cover" />
 
       {isFront && (
         <>

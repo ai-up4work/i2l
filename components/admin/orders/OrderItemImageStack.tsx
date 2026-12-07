@@ -13,6 +13,7 @@
 
 import { useRef, useState } from 'react'
 import type { OrderItem } from '@/types/admin'
+import { swapToNoPhoto } from '@/lib/image-fallback'
 
 const MAX_VISIBLE = 5
 const FALLBACK_IMAGE =
@@ -104,7 +105,8 @@ export function OrderItemImageStack({
           >
             <img
               src={image}
-              alt={item.title}
+              alt=""
+              onError={swapToNoPhoto}
               onLoad={(e) => {
                 const img = e.currentTarget
                 if (img.naturalHeight > 0) {
