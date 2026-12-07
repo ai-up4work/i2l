@@ -15,6 +15,11 @@ export async function GET(req: NextRequest) {
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) {
     return NextResponse.json({ error: 'Not authorised' }, { status: 401 })
   }
+  // Kill switch: set MEDIA_SWEEP_DISABLED=1 in the environment to stop the
+  // nightly cleanup without a deploy of code (manual runs still work).
+  if (process.env.MEDIA_SWEEP_DISABLED === '1') {
+    return NextResponse.json({ status: 'disabled', message: 'MEDIA_SWEEP_DISABLED is set; nothing was scanned or deleted.' })
+  }
   const report = await runMediaSweep({ trigger: 'schedule' })
   // Keep the cron log short: counts only.
   const { sample: _sample, ...summary } = report

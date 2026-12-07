@@ -295,6 +295,7 @@ export async function runMediaSweep({ dryRun = false, force = false, trigger = '
     errors,
   }
 
+  let deletedLog: string[] = []
   try {
     const refs = await collectReferences(admin)
     report.references = refs.total
@@ -340,6 +341,7 @@ export async function runMediaSweep({ dryRun = false, force = false, trigger = '
         ...(await deleteSupabase(admin, orphans.filter((f) => f.source === 'supabase'), errors)),
         ...(await deleteCloudinary(orphans.filter((f) => f.source === 'cloudinary'), errors)),
       ]
+      deletedLog = removed.map((f) => `${f.source}:${f.group}/${f.id} (uploaded ${f.createdAt})`)
       report.deleted = removed.length
       report.bytesFreed = removed.reduce((n, f) => n + f.bytes, 0)
       report.failed = orphans.length - removed.length
@@ -364,7 +366,13 @@ export async function runMediaSweep({ dryRun = false, force = false, trigger = '
         deleted: report.deleted,
         bytes_freed: report.bytesFreed,
         message: report.message,
-        report: { ...report, sample: report.sample.slice(0, 8).map((f) => `${f.source}:${f.group}/${f.id}`) },
+        report: {
+          ...report,
+          sample: report.sample.slice(0, 8).map((f) => `${f.source}:${f.group}/${f.id}`),
+          // Every file this run actually deleted (name + when it was uploaded), so a
+          // vanished photo can be traced to the run that removed it.
+          deletedFiles: deletedLog.slice(0, 1000),
+        },
       } as never)
       .then(({ error }) => {
         if (error) console.error('[media-sweep] history not saved:', error.message)
