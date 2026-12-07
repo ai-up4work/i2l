@@ -2,7 +2,7 @@
 "use client"
 
 import { IMAGE_ACCEPT } from '@/lib/upload/image-types'
-import { useState, useEffect, useMemo, useRef } from "react"
+import { Fragment, useState, useEffect, useMemo, useRef } from "react"
 import { useParams, useRouter } from "next/navigation"
 import Link from "next/link"
 import { AlertTriangle, ArrowLeft, Check, ChevronRight, ExternalLink, History, ImagePlus, Loader2, MessageSquare, PencilLine, Send, Trash2, X } from "lucide-react"
@@ -18,6 +18,8 @@ import { fetchQcIssuesForItems, type CustomerVisibleQcIssue } from "@/lib/supaba
 import QcIssueBanner from "@/components/shared/QcIssueBanner"
 import { createClient } from "@/lib/supabase/client"
 import { subscribeToOrderMessages, type ChatMessageRow } from "@/lib/supabase/chat"
+import NotifiedBreakpoint from "@/components/admin/chat/NotifiedBreakpoint"
+import { findNotifiedMark } from "@/lib/chat/notified-breakpoint"
 import { useImageUpload } from "@/lib/upload/useImageUpload"
 
 /* ---------- tokens ---------- */
@@ -259,6 +261,21 @@ export default function OrderDetailPage() {
   const [healedThreadId, setHealedThreadId] = useState<string | null>(null)
   const [threadLinkError, setThreadLinkError] = useState<string | null>(null)
   const threadId = order?.chatThreadId ?? healedThreadId
+  // Last WhatsApp notification on this conversation (any staff), for the
+  // "customer notified up to here" line. Roles without access get nothing back.
+  const [lastReminder, setLastReminder] = useState<{ at: string; by: string | null } | null>(null)
+  useEffect(() => {
+    if (!chatOpen || !threadId) return
+    let cancelled = false
+    fetch(`/api/admin/chat/threads/${threadId}/whatsapp`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => !cancelled && setLastReminder(d?.lastReminder ?? null))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [chatOpen, threadId])
+  const notifiedMark = useMemo(() => findNotifiedMark(orderMessages, lastReminder), [orderMessages, lastReminder])
   useEffect(() => {
     setHealedThreadId(null)
     setThreadLinkError(null)
@@ -887,7 +904,8 @@ export default function OrderDetailPage() {
                     orderMessages.map((m) => {
                       const fromCustomer = m.sender === "customer"
                       return (
-                        <div key={m.id} className={`flex ${fromCustomer ? "justify-start" : "justify-end"}`}>
+                        <Fragment key={m.id}>
+                        <div className={`flex ${fromCustomer ? "justify-start" : "justify-end"}`}>
                           <div
                             className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ring-1 ring-inset ${
                               fromCustomer
@@ -910,6 +928,8 @@ export default function OrderDetailPage() {
                             </p>
                           </div>
                         </div>
+                        {notifiedMark?.anchorId === m.id && <NotifiedBreakpoint mark={notifiedMark} />}
+                        </Fragment>
                       )
                     })
                   )}

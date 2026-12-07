@@ -2,12 +2,14 @@
 "use client"
 
 import { IMAGE_ACCEPT } from '@/lib/upload/image-types'
-import { useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import Link from "next/link"
 import { FaWhatsapp } from "react-icons/fa"
 import WhatsAppHandoffDialog from "@/components/admin/chat/WhatsAppHandoffDialog"
 import { formatPhone } from "@/lib/whatsapp/verification"
+import NotifiedBreakpoint from "@/components/admin/chat/NotifiedBreakpoint"
+import { findNotifiedMark } from "@/lib/chat/notified-breakpoint"
 import {
   ArrowLeft,
   History,
@@ -213,6 +215,7 @@ export default function RequestDetailPage() {
     lastReminder: { at: string; by: string | null } | null
   } | null>(null)
   const [waOpen, setWaOpen] = useState(false)
+  const notifiedMark = useMemo(() => findNotifiedMark(requestMessages, waInfo?.lastReminder), [requestMessages, waInfo?.lastReminder])
   // Separate useImageUpload instance from uploadScreenshot below — they
   // have their own independent busy/error state, and a customer-photo
   // upload for one item shouldn't disable the Send button on a message
@@ -349,7 +352,7 @@ export default function RequestDetailPage() {
     return () => {
       cancelled = true
     }
-  }, [chatOpen, request?.chatThreadId])
+  }, [chatOpen, waOpen, request?.chatThreadId])
 
   // Keep the panel scrolled to the newest message (also on open, since the
   // drawer's list only mounts while it's open).
@@ -1353,6 +1356,7 @@ export default function RequestDetailPage() {
             defaultLink={{ kind: "messages" }}
             lastReminder={waInfo.lastReminder}
             onClose={() => setWaOpen(false)}
+            newSinceReminder={findNotifiedMark(requestMessages, waInfo.lastReminder)?.newStaffMessages}
             onSent={(sent) => setWaInfo((prev) => (prev ? { ...prev, lastReminder: { at: sent.at, by: sent.by } } : prev))}
           />
         )
@@ -1415,7 +1419,8 @@ export default function RequestDetailPage() {
                 requestMessages.map((m) => {
                   const fromCustomer = m.sender === "customer"
                   return (
-                    <div key={m.id} className={`flex ${fromCustomer ? "justify-start" : "justify-end"}`}>
+                    <Fragment key={m.id}>
+                    <div className={`flex ${fromCustomer ? "justify-start" : "justify-end"}`}>
                       <div
                         className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm ring-1 ring-inset ${
                           fromCustomer
@@ -1438,6 +1443,8 @@ export default function RequestDetailPage() {
                         </p>
                       </div>
                     </div>
+                    {notifiedMark?.anchorId === m.id && <NotifiedBreakpoint mark={notifiedMark} />}
+                    </Fragment>
                   )
                 })
               )}

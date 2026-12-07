@@ -1,7 +1,7 @@
 // app/admin/(common)/chat/page.tsx
 'use client'
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { BellRing, CheckCheck, CheckSquare, ChevronDown, Copy, FilePlus2, MessageSquare, Paperclip, RefreshCw, Reply, Search, Send, Tag, Trash2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
@@ -29,6 +29,8 @@ import CreateRequestDialog from '@/components/admin/requests/CreateRequestDialog
 import AttachmentAlbum from '@/components/chat/AttachmentAlbum'
 import { groupIntoAlbums } from '@/lib/chat-albums'
 import WhatsAppHandoffDialog, { type HandoffSent } from '@/components/admin/chat/WhatsAppHandoffDialog'
+import NotifiedBreakpoint from '@/components/admin/chat/NotifiedBreakpoint'
+import { findNotifiedMark } from '@/lib/chat/notified-breakpoint'
 import { defaultTargets, type Context, type LinkTarget } from '@/lib/chat/whatsapp-handoff'
 import { formatPhone } from '@/lib/whatsapp/verification'
 import AttachNumberDialog from '@/components/admin/AttachNumberDialog'
@@ -570,6 +572,24 @@ function AdminChatPageInner() {
     }
   }, [selectedId])
 
+  // Colleagues may have notified this customer since the chat was opened:
+  // re-check right before the hand-off dialog shows, and every minute while open.
+  const refreshWaInfo = useCallback(() => {
+    if (!selectedId) return
+    fetch(`/api/admin/chat/threads/${selectedId}/whatsapp`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setWaInfo(d))
+      .catch(() => {})
+  }, [selectedId])
+  useEffect(() => {
+    if (handoff) refreshWaInfo()
+  }, [handoff, refreshWaInfo])
+  useEffect(() => {
+    if (!selectedId) return
+    const t = window.setInterval(refreshWaInfo, 60_000)
+    return () => window.clearInterval(t)
+  }, [selectedId, refreshWaInfo])
+
   // Picks / unpicks messages for the WhatsApp hand-off. A photo album is
   // picked as one (all of its messages together).
   const toggleSelectedMany = useCallback((ids: string[]) => {
@@ -903,6 +923,8 @@ function AdminChatPageInner() {
   }
 
   const dateGroups = useMemo(() => groupByDate(messages), [messages])
+  // Where the customer was last notified on WhatsApp (by anyone), so staff don't double-notify.
+  const notifiedMark = useMemo(() => findNotifiedMark(messages, waInfo?.lastReminder), [messages, waInfo?.lastReminder])
 
   return (
     <div className="flex h-full w-full overflow-hidden text-ink">
@@ -1022,7 +1044,8 @@ function AdminChatPageInner() {
                       const orderTag = m.order_id ? orderDisplayById.get(m.order_id) : null
                       const requestTag = m.request_id ? requestDisplayById.get(m.request_id) : null
                       return (
-                        <div key={m.id} className={`group my-0.5 flex items-center gap-1.5 ${isOps ? 'justify-end' : 'justify-start'}`}>
+                        <Fragment key={m.id}>
+                        <div className={`group my-0.5 flex items-center gap-1.5 ${isOps ? 'justify-end' : 'justify-start'}`}>
                           {isOps && selectMode && (
                             <input
                               type="checkbox"
@@ -1223,6 +1246,8 @@ function AdminChatPageInner() {
                             </>
                           )}
                         </div>
+                        {notifiedMark?.anchorId === last.id && <NotifiedBreakpoint mark={notifiedMark} />}
+                        </Fragment>
                       )
                     })}
                   </div>
@@ -1684,6 +1709,7 @@ function AdminChatPageInner() {
           lastReminder: waInfo.lastReminder,
           onClose: () => setHandoff(null),
           onSent: onHandoffSent,
+          newSinceReminder: findNotifiedMark(messages, waInfo.lastReminder)?.newStaffMessages,
         }
         return handoff.kind === 'messages' ? (
           <WhatsAppHandoffDialog

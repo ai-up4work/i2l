@@ -42,6 +42,8 @@ type Props = {
   lastReminder: { at: string; by: string | null } | null
   onClose: () => void
   onSent: (sent: HandoffSent) => void
+  /** Staff messages posted since the last WhatsApp notification; 0 = nothing new to tell them. */
+  newSinceReminder?: number
 } & (
   | { kind: 'messages'; messages: (HandoffMessage & { id: string })[] }
   | { kind: 'reminder'; waitingCount: number }
@@ -92,6 +94,7 @@ export default function WhatsAppHandoffDialog(props: Props) {
 
   const href = waMeUrl(customer.verifiedPhone, text)
   const tooLong = text.length > MAX_WHATSAPP_CHARS
+  const nothingNew = Boolean(lastReminder) && props.newSinceReminder === 0
   const recentReminder = lastReminder && Date.now() - new Date(lastReminder.at).getTime() < 24 * 60 * 60 * 1000
 
   const linkOptions: { key: string; label: string; target: LinkTarget }[] = [
@@ -160,7 +163,14 @@ export default function WhatsAppHandoffDialog(props: Props) {
         </div>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-2 pt-4">
-          {recentReminder && (
+          {nothingNew && (
+            <p className="flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2 text-xs font-medium text-red-800 ring-1 ring-red-200">
+              <AlertTriangle size={14} className="mt-0.5 flex-none" />
+              {lastReminder!.by ?? 'Someone'} already notified this customer on WhatsApp {timeAgo(lastReminder!.at)} and nothing new
+              has been sent since. Opening WhatsApp again would notify them twice.
+            </p>
+          )}
+          {recentReminder && !nothingNew && (
             <p className="flex items-start gap-2 rounded-xl bg-gold/10 px-3 py-2 text-xs text-ink/75">
               <AlertTriangle size={14} className="mt-0.5 flex-none text-gold-deep" />
               {lastReminder!.by ?? 'Someone'} already reached out on WhatsApp {timeAgo(lastReminder!.at)}.
