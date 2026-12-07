@@ -305,7 +305,8 @@ export default function StoreLookupPage() {
   const logoOf = (s: LinkStore) => (cfg.showLogos && s.showLogo ? s.logoUrl : '')
 
   return (
-    <PageShell narrow>
+    <PageShell>
+      <div className="mx-auto max-w-[1320px]">
       <PageHeader
         leading={
           <IconTile>
@@ -316,7 +317,8 @@ export default function StoreLookupPage() {
         meta="How long a product-link lookup may take, and which stores shoppers are pointed to for browsing."
       />
 
-      <div className="mt-8 space-y-7 pb-24">
+      <div className="mt-8 grid items-start gap-7 pb-24 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="min-w-0 space-y-7">
         {/* ── time limits ─────────────────────────────────────────────── */}
         <Panel
           icon={<Timer size={20} />}
@@ -387,7 +389,7 @@ export default function StoreLookupPage() {
           </div>
 
           {/* wording */}
-          <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          <div className="mt-6 grid gap-4 sm:grid-cols-[1fr_2fr]">
             <FieldLabel label="Small label above the title">
               <input className={input} value={cfg.eyebrow} maxLength={60} onChange={(e) => patchCfg({ eyebrow: e.target.value })} />
             </FieldLabel>
@@ -464,7 +466,7 @@ export default function StoreLookupPage() {
 
                   {isOpen && (
                     <div className="border-t border-ink/[0.07] bg-parchment/30 px-4 py-4">
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
                         <FieldLabel label="Name">
                           <input className={input} value={s.name} maxLength={60} onChange={(e) => patchStore(i, { name: e.target.value })} />
                         </FieldLabel>
@@ -494,35 +496,6 @@ export default function StoreLookupPage() {
             {cfg.stores.length === 0 && <li className="rounded-2xl border border-dashed border-ink/15 p-6 text-center text-sm text-ink/50">No stores yet. Add one, or the list stays hidden.</li>}
           </ul>
 
-          {/* live preview */}
-          <div className="mt-8">
-            <h3 className="mb-3 font-display text-base font-semibold text-ink">What shoppers see</h3>
-            <div className="rounded-2xl border border-dashed border-ink/15 bg-parchment/50 p-5">
-              {!cfg.enabled || shown.length === 0 ? (
-                <p className="py-6 text-center text-sm text-ink/45">{!cfg.enabled ? 'The section is switched off, so nothing shows.' : 'No stores are listed, so nothing shows.'}</p>
-              ) : (
-                <>
-                  {cfg.eyebrow && <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-teal-deep">{cfg.eyebrow}</p>}
-                  <p className="mt-1 font-display text-xl font-semibold text-indigo">{cfg.title}</p>
-                  {cfg.intro && <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-ink/60">{cfg.intro}</p>}
-                  <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
-                    {shown.map((s, i) => (
-                      <div key={i} className="rounded-2xl bg-card p-3.5 ring-1 ring-ink/[0.08]">
-                        <div className="flex items-center gap-2.5">
-                          <LinkStoreLogo name={s.name || '?'} logo={logoOf(s)} />
-                          <span className="min-w-0 flex-1 truncate font-display text-sm font-semibold text-indigo">{s.name || 'New store'}</span>
-                          <ArrowUpRight size={14} className="flex-none text-teal-deep" />
-                        </div>
-                        {s.blurb && <p className="mt-2 text-xs leading-relaxed text-ink/55">{s.blurb}</p>}
-                      </div>
-                    ))}
-                  </div>
-                  {cfg.disclaimer && <p className="mt-4 max-w-xl text-[11px] leading-relaxed text-ink/45">{cfg.disclaimer}</p>}
-                </>
-              )}
-            </div>
-          </div>
-
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {view.storesSaved && (
               <button type="button" className={btnSecondary} onClick={resetStores} disabled={busy === 'stores'}>
@@ -538,6 +511,43 @@ export default function StoreLookupPage() {
             )}
           </div>
         </Panel>
+        </div>
+
+        <aside className="xl:sticky xl:top-6 xl:self-start">
+          <div className="overflow-hidden rounded-3xl border border-ink/10 bg-card shadow-[0_1px_0_rgba(8,39,79,0.03),0_24px_48px_-36px_rgba(8,39,79,0.3)]">
+            <div className="flex items-center justify-between border-b border-ink/[0.07] bg-gradient-to-b from-parchment/70 to-transparent px-5 py-4">
+              <h3 className="font-display text-base font-semibold text-ink">What shoppers see</h3>
+              <span className="text-[11px] text-ink/40">Live preview</span>
+            </div>
+            <div className="p-5">
+              <div className="rounded-2xl border border-dashed border-ink/15 bg-parchment/50 p-4">
+                {!cfg.enabled || shown.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-ink/45">{!cfg.enabled ? 'The section is switched off, so nothing shows.' : 'No stores are listed, so nothing shows.'}</p>
+                ) : (
+                  <>
+                    {cfg.eyebrow && <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-teal-deep">{cfg.eyebrow}</p>}
+                    <p className="mt-1 font-display text-lg font-semibold text-indigo">{cfg.title}</p>
+                    {cfg.intro && <p className="mt-1.5 text-[12px] leading-relaxed text-ink/60">{cfg.intro}</p>}
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-1">
+                      {shown.map((s, i) => (
+                        <div key={i} className="rounded-2xl bg-card p-3 ring-1 ring-ink/[0.08]">
+                          <div className="flex items-center gap-2.5">
+                            <LinkStoreLogo name={s.name || '?'} logo={logoOf(s)} />
+                            <span className="min-w-0 flex-1 truncate font-display text-sm font-semibold text-indigo">{s.name || 'New store'}</span>
+                            <ArrowUpRight size={14} className="flex-none text-teal-deep" />
+                          </div>
+                          {s.blurb && <p className="mt-2 text-xs leading-relaxed text-ink/55">{s.blurb}</p>}
+                        </div>
+                      ))}
+                    </div>
+                    {cfg.disclaimer && <p className="mt-3 text-[10.5px] leading-relaxed text-ink/45">{cfg.disclaimer}</p>}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
       </div>
 
       {/* sticky save bar — appears only when the stores list has unsaved changes */}
