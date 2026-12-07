@@ -17,6 +17,7 @@ import {
 import { PageHero } from '@/components/public/PageKit';
 import { createClient } from '@/lib/supabase/client';
 import SocialStoreTiles from '@/components/stores/social/SocialStoreTiles';
+import LinkStoresClient from '@/components/public/LinkStoresClient';
 import { useSequentialLiveProductCounts, type LiveCountEntry } from '@/hooks/useSequentialLiveProductCounts';
 
 // Same provider types the admin sellers page keys off of
@@ -577,6 +578,9 @@ export default function StoresPage() {
         <SocialStoreTiles />
 
         {loading ? <AllStoresSkeleton /> : <AllStores stores={stores} liveCounts={liveCounts} />}
+
+        {/* Big and small stores that are not affiliated — links out. Editable in Admin > Store lookup. */}
+        <LinkStoresClient />
       </div>
     </div>
   );

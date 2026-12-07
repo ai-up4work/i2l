@@ -8,6 +8,8 @@ import {
   Search,
 } from "lucide-react"
 import { useAffiliatedStores } from "@/hooks/useAffiliatedStores"
+import { useLinkStores, type PublicLinkStore } from "@/hooks/useLinkStores"
+import LinkStoreLogo from "@/components/public/LinkStoreLogo"
 import { STORE_CATEGORIES, categoriesWithStores } from "@/lib/store-categories"
 import CategoryImage from "@/components/shared/CategoryImage"
 import { followedFirst, useFollowedStores } from "@/hooks/useFollowedStores"
@@ -224,6 +226,7 @@ export function ShopMegaMenuPanel({
   const [mounted, setMounted] = useState(false)
   const isDesktop = useIsDesktopNav()
   const { stores, loading } = useAffiliatedStores()
+  const linkStores = useLinkStores()
   // Only categories that have a store — no greyed-out "Coming soon"
   // entries. Until the stores have loaded, every category is listed.
   const shownCategories = useMemo(() => {
@@ -324,6 +327,22 @@ export function ShopMegaMenuPanel({
               ))}
             </div>
 
+            {linkStores && linkStores.stores.length > 0 && (
+              <>
+                <div className="px-3 pb-2 pt-4 text-xs font-semibold uppercase tracking-wider text-ink/40 font-body">
+                  {linkStores.title}
+                </div>
+                <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 xl:grid-cols-3 2xl:grid-cols-4">
+                  {linkStores.stores.map((store) => (
+                    <LinkStoreRow key={store.id} store={store} />
+                  ))}
+                </div>
+                {linkStores.disclaimer && (
+                  <p className="px-3 pt-1.5 text-[11px] leading-snug text-ink/40 font-body">{linkStores.disclaimer}</p>
+                )}
+              </>
+            )}
+
             <div className="px-3 pb-2 pt-4 text-xs font-semibold uppercase tracking-wider text-ink/40 font-body">
               Affiliated Stores
             </div>
@@ -379,6 +398,36 @@ function SheetStoreTile({ store, followed }: { store: AffiliatedStore; followed?
   )
 }
 
+/** Desktop menu row for a store that is NOT affiliated: opens its own site. */
+function LinkStoreRow({ store }: { store: PublicLinkStore }) {
+  return (
+    <a
+      href={store.url}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className="flex min-w-0 items-center gap-2 rounded-xl px-2 py-2 transition-colors duration-150 hover:bg-teal/10"
+    >
+      <LinkStoreLogo name={store.name} logo={store.logo} />
+      <span className="min-w-0 flex-1 truncate text-sm font-medium font-body text-ink">{store.name}</span>
+    </a>
+  )
+}
+
+/** Phone sheet tile for the same. */
+function LinkStoreTile({ store }: { store: PublicLinkStore }) {
+  return (
+    <a
+      href={store.url}
+      target="_blank"
+      rel="noopener noreferrer nofollow"
+      className="group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl px-1 py-2 text-center transition-colors active:bg-teal/10"
+    >
+      <LinkStoreLogo name={store.name} logo={store.logo} />
+      <span className="w-full truncate font-body text-[11px] font-medium text-ink/80">{store.name}</span>
+    </a>
+  )
+}
+
 function SheetHeading({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between px-5 pb-2 pt-5">
@@ -395,6 +444,7 @@ function SheetHeading({ children, action }: { children: React.ReactNode; action?
  */
 export function ShopMegaMenuMobile({ onAddRequest }: { onAddRequest?: () => void } = {}) {
   const { stores, loading } = useAffiliatedStores()
+  const linkStores = useLinkStores()
   // Only categories that have a store — no greyed-out "Coming soon" tiles.
   const shownCategories = useMemo(() => {
     const live = categoriesWithStores(stores)
@@ -549,6 +599,22 @@ export function ShopMegaMenuMobile({ onAddRequest }: { onAddRequest?: () => void
                   </div>
                 ))}
               </div>
+            </>
+          )}
+
+          {linkStores && linkStores.stores.length > 0 && (
+            <>
+              <SheetHeading>{linkStores.title}</SheetHeading>
+              <div className="flex gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {linkStores.stores.map((store) => (
+                  <div key={store.id} className="w-[22%] flex-none">
+                    <LinkStoreTile store={store} />
+                  </div>
+                ))}
+              </div>
+              {linkStores.disclaimer && (
+                <p className="px-5 pt-1 font-body text-[10px] leading-snug text-ink/40">{linkStores.disclaimer}</p>
+              )}
             </>
           )}
 
