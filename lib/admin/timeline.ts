@@ -9,6 +9,10 @@
 
 import { STAGE_AGE_THRESHOLD_HOURS, REQUEST_SLA_HOURS, type Order, type OrderStage, type RequestLine } from '@/types/admin'
 
+function uniqueUrls(list: (string | null | undefined)[]): string[] {
+  return list.filter((u, i, all): u is string => Boolean(u && u.trim()) && all.indexOf(u) === i)
+}
+
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR
 
@@ -42,6 +46,8 @@ export interface TimelineRow {
   kind?: 'request' | 'order' | 'request-order'
   /** Hover card: a picture and a few plain facts about this piece of work. */
   image?: string
+  /** Every candidate picture, best first (customer screenshot, then staff product photo); the first that loads is shown. */
+  images?: string[]
   facts?: { label: string; value: string }[]
 }
 
@@ -126,6 +132,7 @@ export function buildOrderRows(orders: Order[], now = Date.now()): TimelineRow[]
       late: outcome === 'open' && merged.some((s) => s.late),
       paymentStatus: o.paymentStatus,
       image: o.items.find((i) => i.productImage)?.productImage,
+      images: uniqueUrls(o.items.map((i) => i.productImage)),
       facts: [
         { label: 'Items', value: o.items.slice(0, 3).map((i) => `${i.quantity > 1 ? `${i.quantity}× ` : ''}${tidy(i.title)}`).join(', ') + (o.items.length > 3 ? ` +${o.items.length - 3} more` : '') },
         { label: 'Order total', value: `Rs. ${Math.round(o.totalValue).toLocaleString('en-LK')}` },
@@ -180,6 +187,7 @@ export function buildRequestRows(requests: RequestLine[], now = Date.now()): Tim
       outcome: r.status === 'confirmed' ? 'done' : r.status === 'declined' ? 'closed' : 'open',
       late: open && segments.some((s) => s.late),
       image: r.items.map((i) => i.screenshotUrl || i.productImageUrl).find(Boolean),
+      images: uniqueUrls(r.items.flatMap((i) => [i.screenshotUrl, i.productImageUrl])),
       facts: [
         { label: 'Link', value: r.items.slice(0, 2).map((i) => tidy(i.sourceDomain || i.link)).join(', ') + (r.items.length > 2 ? ` +${r.items.length - 2} more` : '') },
         ...(r.items[0]?.note ? [{ label: 'Note', value: r.items[0].note.length > 90 ? `${r.items[0].note.slice(0, 90)}…` : r.items[0].note }] : []),
@@ -226,6 +234,7 @@ export function buildUnifiedRows(orders: Order[], requests: RequestLine[], now =
       start: Math.min(req.start, orderRow.start),
       segments: [...head, ...orderRow.segments],
       image: orderRow.image ?? req.image,
+      images: uniqueUrls([...(req.images ?? []), ...(orderRow.images ?? [])]),
       kind: 'request-order',
     })
   }

@@ -14,6 +14,7 @@
 // Green dot = delivered, red × = refunded / declined, striped bar = still in
 // that state, red ring = past its SLA. Click a row to open it.
 
+import FallbackThumb from '@/components/admin/FallbackThumb'
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAdminData } from '@/contexts/AdminDataContext'
@@ -261,12 +262,7 @@ export default function OrdersGantt() {
         return (
           <div className="pointer-events-none fixed z-50 rounded-xl border border-ink/10 bg-white p-3 shadow-xl" style={{ width: W, left, top: below ? hover.y + 18 : undefined, bottom: below ? undefined : (typeof window !== 'undefined' ? window.innerHeight : 800) - hover.y + 18 }}>
             <div className="flex gap-3">
-              {row.image ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={row.image} alt="" className="h-16 w-16 flex-none rounded-lg bg-ink/[0.05] object-cover" />
-              ) : (
-                <div className="h-16 w-16 flex-none rounded-lg bg-ink/[0.05]" />
-              )}
+              <FallbackThumb srcs={row.images ?? [row.image]} label={row.customer || row.title} />
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold">{row.title}</div>
                 <div className="truncate text-xs text-ink/60">{row.customer}</div>
