@@ -5,6 +5,9 @@ import { IMAGE_ACCEPT } from '@/lib/upload/image-types'
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useParams, useRouter } from "next/navigation"
 import Link from "next/link"
+import { FaWhatsapp } from "react-icons/fa"
+import WhatsAppHandoffDialog from "@/components/admin/chat/WhatsAppHandoffDialog"
+import { formatPhone } from "@/lib/whatsapp/verification"
 import {
   ArrowLeft,
   History,
@@ -203,6 +206,13 @@ export default function RequestDetailPage() {
   // The conversation lives in a slide-over drawer instead of the sidebar
   // column, which is too narrow to read or write in comfortably.
   const [chatOpen, setChatOpen] = useState(false)
+  // WhatsApp hand-off from the drawer: the customer's VERIFIED number (null
+  // when unverified, or when this staff role can't use it) + the dialog.
+  const [waInfo, setWaInfo] = useState<{
+    customer: { name: string; firstName: string | null; verifiedPhone: string | null; givenPhone?: string | null }
+    lastReminder: { at: string; by: string | null } | null
+  } | null>(null)
+  const [waOpen, setWaOpen] = useState(false)
   // Separate useImageUpload instance from uploadScreenshot below — they
   // have their own independent busy/error state, and a customer-photo
   // upload for one item shouldn't disable the Send button on a message
@@ -327,6 +337,19 @@ export default function RequestDetailPage() {
     })
     return unsubscribe
   }, [request?.id, request?.chatThreadId])
+
+  // Look up the customer's WhatsApp status when the drawer opens.
+  useEffect(() => {
+    if (!chatOpen || !request?.chatThreadId) return
+    let cancelled = false
+    fetch(`/api/admin/chat/threads/${request.chatThreadId}/whatsapp`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => !cancelled && setWaInfo(d))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [chatOpen, request?.chatThreadId])
 
   // Keep the panel scrolled to the newest message (also on open, since the
   // drawer's list only mounts while it's open).
@@ -1315,6 +1338,26 @@ export default function RequestDetailPage() {
         </div>
       </div>
 
+      {waOpen && waInfo?.customer.verifiedPhone && request.chatThreadId && (() => {
+        // Staff messages after the customer's last one = what's waiting for them.
+        const lastCustomerIdx = requestMessages.map((m) => m.sender).lastIndexOf("customer")
+        const waiting = requestMessages.slice(lastCustomerIdx + 1).filter((m) => m.sender !== "customer")
+        return (
+          <WhatsAppHandoffDialog
+            kind="reminder"
+            waitingCount={waiting.length}
+            threadId={request.chatThreadId}
+            customer={{ name: waInfo.customer.name, firstName: waInfo.customer.firstName, verifiedPhone: waInfo.customer.verifiedPhone }}
+            orderOptions={[]}
+            defaultContext={{ kind: "request", displayId: request.displayId }}
+            defaultLink={{ kind: "messages" }}
+            lastReminder={waInfo.lastReminder}
+            onClose={() => setWaOpen(false)}
+            onSent={(sent) => setWaInfo((prev) => (prev ? { ...prev, lastReminder: { at: sent.at, by: sent.by } } : prev))}
+          />
+        )
+      })()}
+
       {/* Chat drawer: slides over the page from the right. */}
       {chatOpen && request.chatThreadId && (
         <div
@@ -1332,6 +1375,26 @@ export default function RequestDetailPage() {
                 <p className="mt-0.5 text-xs text-ink/50">
                   Only messages tagged to this request — the customer's full thread may carry more history than shown here.
                 </p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/admin/chat?thread=${encodeURIComponent(request.chatThreadId)}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-ink/15 bg-card px-3 py-1.5 text-xs font-semibold text-ink/75 hover:bg-ink/[0.04] hover:text-ink"
+                  >
+                    <ExternalLink size={13} /> Open customer chat
+                  </Link>
+                  {waInfo?.customer.verifiedPhone ? (
+                    <button
+                      type="button"
+                      onClick={() => setWaOpen(true)}
+                      title={`${formatPhone(waInfo.customer.verifiedPhone)} (verified)`}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#25D366] px-3 py-1.5 text-xs font-semibold text-white hover:brightness-95"
+                    >
+                      <FaWhatsapp size={14} /> Notify on WhatsApp
+                    </button>
+                  ) : waInfo ? (
+                    <span className="text-[11px] text-ink/45">WhatsApp not verified — can't notify there</span>
+                  ) : null}
+                </div>
               </div>
               <button
                 type="button"
