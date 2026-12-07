@@ -32,11 +32,13 @@ export function deriveHandle(name: string) {
   return `@${first.toLowerCase()}`
 }
 
-export function buildWhatsAppLink(handle: string | null, prefillText?: string) {
+/** `numberOverride`: digits-only international number to use instead of the
+ * main Wishdrop one (Case Craft pages pass the Case Craft number). */
+export function buildWhatsAppLink(handle: string | null, prefillText?: string, numberOverride?: string) {
   const text =
     prefillText ??
     (handle
       ? `Hi, this is ${handle} continuing from the Wishdrop chat.`
       : `Hi, I'd like to talk to Wishdrop support.`)
-  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`
+  return `https://wa.me/${numberOverride || WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`
 }

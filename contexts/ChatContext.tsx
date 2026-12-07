@@ -2,10 +2,12 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { useOrders, isLiveOrder, type Order } from '@/contexts/Ordercontexts'
 import { createClient } from '@/lib/supabase/client'
 import { buildWhatsAppLink, deriveHandle, formatHandle } from '@/lib/chat/waLink'
+import { casecraftPhoneIntl } from '@/lib/store-modules/casecraft/contact'
 import {
   type ChatMessageRow,
   type ChatSender,
@@ -180,6 +182,9 @@ interface ChatContextValue {
 const ChatContext = createContext<ChatContextValue | null>(null)
 
 export function ChatProvider({ children }: { children: React.ReactNode }) {
+  // On the Case Craft store, the WhatsApp buttons reach the Case Craft number.
+  const pathname = usePathname()
+  const waNumber = pathname?.startsWith('/stores/case-craft') ? casecraftPhoneIntl() : undefined
   const { user, isAuthenticated } = useAuth()
   const { orders } = useOrders()
 
@@ -508,6 +513,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   // the right account and attach/verify it. Signed out: the generic text.
   const getWhatsAppLink = useCallback(
     (prefillText?: string) => {
+      if (waNumber) {
+        const text =
+          prefillText ??
+          (user
+            ? `Hi Case Craft! I\u2019m ${user.name} (${user.email}) and I need help with my order.`
+            : 'Hi Case Craft! I need help with my order.')
+        return buildWhatsAppLink(handle, text, waNumber)
+      }
       if (prefillText || !user) return buildWhatsAppLink(handle, prefillText)
       const text = [
         'Hi Wishdrop! I\u2019m continuing from the Wishdrop chat.',
@@ -518,7 +531,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       ].join('\n')
       return buildWhatsAppLink(handle, text)
     },
-    [handle, user],
+    [handle, user, waNumber],
   )
 
   const value: ChatContextValue = {
