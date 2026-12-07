@@ -19,6 +19,7 @@ import {
   type StorefrontData,
 } from '@/lib/store-modules/casecraft/settings'
 import { btnPrimary, QuantityStepper } from './parts'
+import { CASECRAFT_PHONE, casecraftTelHref, casecraftWhatsAppHref } from '@/lib/store-modules/casecraft/contact'
 
 export type PlacedOrder = { ref: string; total: number; payment: PaymentMethod; bankDetails: string | null }
 
@@ -119,6 +120,19 @@ export default function CaseCheckout({
             <p className="mt-2 font-body text-xs text-ink/55">Use {placed.ref} as the payment reference.</p>
           </div>
         )}
+        <p className="mt-3 font-body text-sm text-ink/70">
+          Questions about your order? Call or WhatsApp us on{' '}
+          <a href={casecraftTelHref()} className="font-semibold text-ink underline underline-offset-2">{CASECRAFT_PHONE}</a>
+          {' · '}
+          <a
+            href={casecraftWhatsAppHref(`Hi, about my Case Craft order ${placed.ref}`)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-teal-deep underline underline-offset-2"
+          >
+            WhatsApp
+          </a>
+        </p>
       </div>
     )
   }

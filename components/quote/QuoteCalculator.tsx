@@ -143,7 +143,7 @@ function QuoteDemoPage() {
   const [pcsPerUnit, setPcsPerUnit] = useState(() => parsePositiveNumber(searchParams.get("pcs"), 1))
   const [valueAmount, setValueAmount] = useState(() => parsePositiveNumber(searchParams.get("value"), 1000))
   const [valueCurrency, setValueCurrency] = useState<CurrencyOption>(
-    () => searchParams.get("currency")?.toUpperCase() || "LKR",
+    () => searchParams.get("currency")?.toUpperCase() || "INR",
   )
   const [weightKg, setWeightKg] = useState<number | "">(() => parseOptionalWeight(searchParams.get("weight")))
   const [hsCode, setHsCode] = useState(() => searchParams.get("hsCode") ?? "")

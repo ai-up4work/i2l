@@ -22,6 +22,7 @@ import ShareButton from '@/components/stores/ShareButton'
 import { useAuth } from '@/contexts/AuthContext'
 import { imageThumb } from '@/lib/media'
 import { formatRs, ORDER_STATUSES, type StorefrontData, type StorefrontDesign, type StorefrontPrint } from '@/lib/store-modules/casecraft/settings'
+import { CASECRAFT_PHONE, casecraftTelHref, casecraftWhatsAppHref } from '@/lib/store-modules/casecraft/contact'
 import CustomCaseBuilder from './CustomCaseBuilder'
 import ReadyMadeCases, { DesignCard, DesignSheet, newBadgeMatters } from './ReadyMadeCases'
 import { LikeButton, LikesProvider } from './likes'
@@ -566,6 +567,14 @@ function MyOrders() {
           ))}
         </ul>
       )}
+      <p className="mt-4 font-body text-xs text-ink/55">
+        Need help with an order? Call{' '}
+        <a href={casecraftTelHref()} className="font-semibold text-ink underline underline-offset-2">{CASECRAFT_PHONE}</a> or{' '}
+        <a href={casecraftWhatsAppHref('Hi, I need help with my Case Craft order')} target="_blank" rel="noopener noreferrer" className="font-semibold text-teal-deep underline underline-offset-2">
+          WhatsApp us
+        </a>
+        .
+      </p>
     </div>
   )
 }
