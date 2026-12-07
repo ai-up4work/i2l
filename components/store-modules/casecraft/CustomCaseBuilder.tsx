@@ -40,6 +40,7 @@ import {
   getModel,
   getTemplate,
   cleanTemplateSrc,
+  resolveShareParams,
   templateSrc,
   TEMPLATES,
   type CaseModel,
@@ -146,8 +147,39 @@ export default function CustomCaseBuilder({ data }: { data: StorefrontData }) {
     } catch {
       /* ignore */
     }
+    // A shared link (?case=&model=&print=) wins over anything remembered.
+    try {
+      const shared = resolveShareParams(new URLSearchParams(window.location.search), data.models)
+      if (shared.caseTypeId) {
+        setCaseTypeId(shared.caseTypeId)
+        if (shared.modelLabel) {
+          setModelLabel(shared.modelLabel)
+          if (shared.template) setTemplate(shared.template)
+          setStep(3)
+        } else setStep(2)
+      }
+    } catch {
+      /* ignore */
+    }
     setRestored(true)
   }, [data.models])
+
+  // Keep the address bar in step with the choices so it can be copied and sent
+  // to a customer; they open the builder with the same case, phone and print.
+  useEffect(() => {
+    if (!restored) return
+    try {
+      const url = new URL(window.location.href)
+      const set = (k: string, v: string | null) => (v ? url.searchParams.set(k, v) : url.searchParams.delete(k))
+      set('case', caseTypeId)
+      set('model', model?.label ?? null)
+      set('print', model ? template : null)
+      window.history.replaceState(window.history.state, '', url)
+    } catch {
+      /* ignore */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, caseTypeId, modelLabel, template])
 
   useEffect(() => {
     if (!restored) return

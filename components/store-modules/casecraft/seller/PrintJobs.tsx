@@ -6,7 +6,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronDown, Download, ImageIcon, Loader2, MessageCircle, Phone, RefreshCw } from 'lucide-react'
+import { ChevronDown, Download, ImageIcon, Loader2, MessageCircle, Phone, RefreshCw, Trash2 } from 'lucide-react'
 import { getTemplate } from '@/lib/store-modules/casecraft/catalog'
 import { formatRs, ORDER_STATUSES, PAYMENT_LABELS, type DeliveryDetails, type OrderStatus, type PaymentMethod } from '@/lib/store-modules/casecraft/settings'
 import { field, Notice, SellerPageTitle } from './ui'
@@ -98,6 +98,12 @@ export default function PrintJobs({ storeName }: { storeName: string }) {
     setJobs((cur) => cur?.map((j) => (j.id === id ? { ...j, ...next } : j)) ?? cur)
   }
 
+  function removed(job: Job) {
+    setJobs((cur) => cur?.filter((j) => j.id !== job.id) ?? cur)
+    setCounts((c) => ({ ...c, [job.status]: Math.max(0, (c[job.status] ?? 0) - 1) }))
+    setOpenId(null)
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <SellerPageTitle
@@ -137,7 +143,7 @@ export default function PrintJobs({ storeName }: { storeName: string }) {
       ) : (
         <ul className="flex flex-col gap-2">
           {jobs.map((j) => (
-            <JobRow key={j.id} job={j} open={openId === j.id} onToggle={() => setOpenId(openId === j.id ? null : j.id)} onSaved={(n) => patched(j.id, n)} storeName={storeName} />
+            <JobRow key={j.id} job={j} open={openId === j.id} onToggle={() => setOpenId(openId === j.id ? null : j.id)} onSaved={(n) => patched(j.id, n)} onDeleted={() => removed(j)} storeName={storeName} />
           ))}
         </ul>
       )}
@@ -145,7 +151,7 @@ export default function PrintJobs({ storeName }: { storeName: string }) {
   )
 }
 
-function JobRow({ job, open, onToggle, onSaved, storeName }: { job: Job; open: boolean; onToggle: () => void; onSaved: (n: Partial<Job>) => void; storeName: string }) {
+function JobRow({ job, open, onToggle, onSaved, onDeleted, storeName }: { job: Job; open: boolean; onToggle: () => void; onSaved: (n: Partial<Job>) => void; onDeleted: () => void; storeName: string }) {
   const title = job.kind === 'custom' ? `Custom ${job.case_label}` : job.design_name ?? job.case_label
   const status = ORDER_STATUSES.find((s) => s.id === job.status)
   const thumb = job.preview_url ?? null
@@ -257,7 +263,7 @@ function JobRow({ job, open, onToggle, onSaved, storeName }: { job: Job; open: b
                 </a>
               </div>
             </div>
-            <JobUpdate job={job} onSaved={onSaved} />
+            <JobUpdate job={job} onSaved={onSaved} onDeleted={onDeleted} />
           </div>
         </div>
       )}
@@ -265,7 +271,7 @@ function JobRow({ job, open, onToggle, onSaved, storeName }: { job: Job; open: b
   )
 }
 
-function JobUpdate({ job, onSaved }: { job: Job; onSaved: (n: Partial<Job>) => void }) {
+function JobUpdate({ job, onSaved, onDeleted }: { job: Job; onSaved: (n: Partial<Job>) => void; onDeleted: () => void }) {
   const [status, setStatus] = useState<OrderStatus>(job.status)
   const [tracking, setTracking] = useState(job.tracking ?? '')
   const [note, setNote] = useState(job.seller_note ?? '')
@@ -286,6 +292,23 @@ function JobUpdate({ job, onSaved }: { job: Job; onSaved: (n: Partial<Job>) => v
     if (!res.ok) return setMsg({ ok: false, text: body.error ?? 'Could not save.' })
     onSaved({ status: body.order.status, tracking: body.order.tracking, seller_note: body.order.seller_note })
     setMsg({ ok: true, text: 'Saved.' })
+  }
+
+  async function remove() {
+    const title = job.kind === 'custom' ? `Custom ${job.case_label}` : job.design_name ?? job.case_label
+    if (
+      !window.confirm(
+        `Delete print job ${job.ref} (${title}, ${job.model_label}) for ${job.customer.name}?\n\nThis removes the order for good, for you and for the customer. It can't be undone.`,
+      )
+    )
+      return
+    setBusy(true)
+    setMsg(null)
+    const res = await fetch(`/api/seller/casecraft/orders/${job.id}`, { method: 'DELETE' })
+    const body = await res.json().catch(() => ({}))
+    setBusy(false)
+    if (!res.ok) return setMsg({ ok: false, text: body.error ?? 'Could not delete.' })
+    onDeleted()
   }
 
   return (
@@ -312,6 +335,14 @@ function JobUpdate({ job, onSaved }: { job: Job; onSaved: (n: Partial<Job>) => v
           {busy ? 'Saving…' : 'Save'}
         </button>
         {msg && <span className={`font-body text-sm ${msg.ok ? 'text-teal-deep' : 'text-red-700'}`}>{msg.text}</span>}
+        <button
+          type="button"
+          onClick={remove}
+          disabled={busy}
+          className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-red-200 px-3.5 py-2 font-body text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40"
+        >
+          <Trash2 size={14} aria-hidden /> Delete
+        </button>
       </div>
     </div>
   )

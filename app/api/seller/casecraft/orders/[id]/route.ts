@@ -1,5 +1,7 @@
 // app/api/seller/casecraft/orders/[id]/route.ts
 // PATCH { status?, sellerNote?, tracking? } -> update a print job.
+// DELETE -> remove a print job for good. Its photo and print files are tidied
+// up by the daily media sweep once nothing points at them.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { requireCaseCraftSeller } from '@/lib/store-modules/casecraft/seller-api'
@@ -32,4 +34,20 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
   return NextResponse.json({ order: data })
+}
+
+export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireCaseCraftSeller()
+  if (!auth.ok) return auth.response
+  const { id } = await params
+  const { data, error } = await auth.db
+    .from('casecraft_orders')
+    .delete()
+    .eq('id', id)
+    .eq('seller_id', auth.seller.id)
+    .select('id')
+    .maybeSingle()
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
+  return NextResponse.json({ ok: true })
 }

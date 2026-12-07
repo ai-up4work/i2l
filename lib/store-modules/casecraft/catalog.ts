@@ -292,3 +292,60 @@ export function modelKey(caseTypeId: CaseTypeId, label: string): string {
 export const RENAMED_MODELS: Record<string, string> = {
   'tough-phone-cases|iPhone X MAX': 'tough-phone-cases|iPhone XS Max',
 }
+
+
+// ---- Shareable links -------------------------------------------------------
+// /stores/case-craft?view=custom&case=tough-cases&model=iPhone 15 Pro Max&print=full
+// opens the builder with the case, phone and print style already chosen, so a
+// link can be sent to a customer. Matching is forgiving: ids or labels, any
+// case, and spaces / dashes / underscores are ignored.
+
+export const SHARE_PARAMS = ['case', 'model', 'print'] as const
+
+const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, '')
+
+function matchCaseType(raw: string | null): CaseType | null {
+  if (!raw) return null
+  const n = norm(raw)
+  if (!n) return null
+  return CASE_TYPES.find((t) => [norm(t.id), norm(t.label)].some((c) => c === n || c === `${n}s`)) ?? null
+}
+
+function matchTemplate(raw: string | null): TemplateId | null {
+  if (!raw) return null
+  const n = norm(raw)
+  const aliases: Record<string, TemplateId> = { framed: 'centered', border: 'centered', tophalf: 'top', fullcover: 'full' }
+  return TEMPLATES.find((t) => norm(t.id) === n || norm(t.label) === n)?.id ?? aliases[n] ?? null
+}
+
+/**
+ * Reads ?case= &model= &print= from a query string. `enabled` is the list of
+ * models currently switched on for each case type (data.models). Anything
+ * that doesn't match something available is ignored.
+ */
+export function resolveShareParams(
+  q: URLSearchParams,
+  enabled: Partial<Record<string, string[]>>,
+): { caseTypeId: CaseTypeId | null; modelLabel: string | null; template: TemplateId | null } {
+  const template = matchTemplate(q.get('print'))
+  const modelRaw = q.get('model')
+  const wantModel = modelRaw ? norm(modelRaw) : ''
+  const findModel = (t: CaseType) =>
+    wantModel ? (t.models.find((m) => norm(m.label) === wantModel && enabled[t.id]?.includes(m.label)) ?? null) : null
+
+  let type = matchCaseType(q.get('case'))
+  if (type && !enabled[type.id]?.length) type = null
+  let model = type ? findModel(type) : null
+  if (!type && wantModel) {
+    // Only a phone was given: use the first case type that has it.
+    for (const t of CASE_TYPES) {
+      const m = findModel(t)
+      if (m) {
+        type = t
+        model = m
+        break
+      }
+    }
+  }
+  return { caseTypeId: type?.id ?? null, modelLabel: model?.label ?? null, template }
+}

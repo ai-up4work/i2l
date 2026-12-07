@@ -23,6 +23,7 @@ import { useAuth } from '@/contexts/AuthContext'
 import { imageThumb } from '@/lib/media'
 import { formatRs, ORDER_STATUSES, type StorefrontData, type StorefrontDesign, type StorefrontPrint } from '@/lib/store-modules/casecraft/settings'
 import { CASECRAFT_PHONE, casecraftTelHref, casecraftWhatsAppHref } from '@/lib/store-modules/casecraft/contact'
+import { SHARE_PARAMS } from '@/lib/store-modules/casecraft/catalog'
 import CustomCaseBuilder from './CustomCaseBuilder'
 import ReadyMadeCases, { DesignCard, DesignSheet, newBadgeMatters } from './ReadyMadeCases'
 import { LikeButton, LikesProvider } from './likes'
@@ -63,6 +64,7 @@ export default function CaseCraftStorefront({ store, data }: { store: Storefront
     const url = new URL(window.location.href)
     url.searchParams.delete('view')
     url.searchParams.delete('design')
+    for (const k of SHARE_PARAMS) url.searchParams.delete(k)
     if (next !== 'home') url.searchParams.set('view', next)
     if (nextDesign) url.searchParams.set('design', nextDesign)
     window.history[replace ? 'replaceState' : 'pushState'](null, '', url)
