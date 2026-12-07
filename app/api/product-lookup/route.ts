@@ -1,3 +1,4 @@
+import { applyScrapeLimits } from '@/lib/scrape-limits-server'
 import { NextResponse } from 'next/server'
 import { detectSite, scrapeProduct, type ScrapeResult } from '@/lib/scrape/parsers'
 import { matchAffiliatedSellerUrl } from '@/lib/store-config-db'
@@ -54,10 +55,15 @@ export const maxDuration = 150 // seconds: our scraper (60 s) + the universal sc
 // The whole request (our scraper 60 s + the backup up to 60 s) must answer
 // inside this, under maxDuration (150 s) and the browser's 145 s wait.
 const LOOKUP_TOTAL_BUDGET_MS = 135_000
-const LOOKUP_DEADLINE_MS = Number(process.env.PRODUCT_LOOKUP_DEADLINE_MS) || 60_000
+// Default; a Super Admin can override it (and the ScraperAPI limits) at
+// Admin > Super Admin > Store lookup — see lib/scrape-limits-server.ts.
+const DEFAULT_LOOKUP_DEADLINE_MS = Number(process.env.PRODUCT_LOOKUP_DEADLINE_MS) || 60_000
 
 export async function GET(request: Request) {
   const startedAt = Date.now()
+  // Saved time limits (if any) take effect for this lookup.
+  const savedLimits = await applyScrapeLimits().catch(() => null)
+  const LOOKUP_DEADLINE_MS = savedLimits?.deadlineMs ?? DEFAULT_LOOKUP_DEADLINE_MS
   const { searchParams } = new URL(request.url)
   const url = searchParams.get('url')
   const needVariants = searchParams.get('needVariants') === 'true'

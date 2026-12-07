@@ -10,6 +10,7 @@ import { CtaEnvelope, FAQ, PageHero, Section } from '@/components/public/PageKit
 import JsonLd, { breadcrumbSchema, faqSchema, itemListSchema } from '@/components/seo/JsonLd'
 import { SHARED_GUIDE_FAQS, STORE_GUIDES } from '@/content/store-guides'
 import { pageMetadata } from '@/lib/seo'
+import LinkStores from '@/components/public/LinkStores'
 
 export const metadata = pageMetadata({
   title: 'Shop from Indian Online Stores in Sri Lanka — Delivered to Your Door',
@@ -53,6 +54,8 @@ export default function ShopFromIndiaPage() {
         accent="delivered to Sri Lanka."
         intro="Most Indian stores only ship within India. Send us the link — Wishdrop buys it in India, checks it at our facility and delivers it to your door, with one price in rupees and nothing to pay on arrival."
       />
+
+      <LinkStores />
 
       <Section eyebrow="Store guides" title="Pick a store">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

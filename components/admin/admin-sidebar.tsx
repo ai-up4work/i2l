@@ -215,6 +215,14 @@ function getGroups(role: Role): Group[] {
         },
         { label: "Roles", href: "/admin/super-admin/roles", icon: ShieldCheck, roles: ["super_admin"], locked: true },
         {
+          // Scrape time limits + the stores shoppers can browse — see
+          // app/admin/(protected)/super-admin/settings/store-lookup/page.tsx.
+          label: "Store lookup",
+          href: "/admin/super-admin/settings/store-lookup",
+          icon: Store,
+          roles: ["super_admin"],
+        },
+        {
           label: "Integrations",
           href: "/admin/super-admin/settings/integrations",
           icon: Plug,
