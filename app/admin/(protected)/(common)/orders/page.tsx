@@ -116,7 +116,7 @@ export default function OrdersPage() {
 
   const [search, setSearch] = useState("")
   const [channelFilter, setChannelFilter] = useState<"all" | Channel>("all")
-  const [stageFilter, setStageFilter] = useState<"all" | OrderStage>("all")
+  const [stageFilter, setStageFilter] = useState<"active" | "all" | OrderStage>("active")
   const [siteFilter, setSiteFilter] = useState<"all" | string>("all")
   const [delayedOnly, setDelayedOnly] = useState(false)
   const [unpaidOnly, setUnpaidOnly] = useState(false)
@@ -133,7 +133,7 @@ export default function OrdersPage() {
   const hasActiveFilters =
     search.trim() !== "" ||
     channelFilter !== "all" ||
-    stageFilter !== "all" ||
+    stageFilter !== "active" ||
     siteFilter !== "all" ||
     delayedOnly ||
     unpaidOnly ||
@@ -144,7 +144,7 @@ export default function OrdersPage() {
   const clearFilters = () => {
     setSearch("")
     setChannelFilter("all")
-    setStageFilter("all")
+    setStageFilter("active")
     setSiteFilter("all")
     setDelayedOnly(false)
     setUnpaidOnly(false)
@@ -181,7 +181,10 @@ export default function OrdersPage() {
     const rows = visibleOrders.filter((o) => {
       if (q && !o.id.toLowerCase().includes(q) && !o.customerName.toLowerCase().includes(q)) return false
       if (channelFilter !== "all" && o.channel !== channelFilter) return false
-      if (stageFilter !== "all" && o.stage !== stageFilter) return false
+      if (stageFilter === "active") {
+        // Default view: only ongoing orders.
+        if (o.stage === "Delivered") return false
+      } else if (stageFilter !== "all" && o.stage !== stageFilter) return false
       if (siteFilter !== "all" && o.siteId !== siteFilter) return false
       if (delayedOnly && !o.delayed) return false
       if (unpaidOnly && !o.awaitingPayment) return false
@@ -329,9 +332,10 @@ export default function OrdersPage() {
             <select
               id="orders-stage"
               value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value as "all" | OrderStage)}
+              onChange={(e) => setStageFilter(e.target.value as "active" | "all" | OrderStage)}
               className={inputClass}
             >
+              <option value="active">Ongoing (not delivered)</option>
               <option value="all">All stages</option>
               {STAGE_ORDER.map((s) => (
                 <option key={s} value={s}>{s}</option>
