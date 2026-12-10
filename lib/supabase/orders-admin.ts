@@ -179,11 +179,17 @@ export async function setWarehouseSubstage(
  */
 export async function markItemQcPassed(orderItemId: string, note?: string): Promise<{ ok: boolean; error?: string }> {
   const supabase = createClient()
-  const { error } = await supabase
+  // .select('id'): a write that matched NO row (refused by row-level
+  // security) used to count as success, and the next reload then put the
+  // item back to "pending" — the order seemed to bounce back into QC.
+  const { data, error } = await supabase
     .from('order_items')
     .update({ qc_passed_at: new Date().toISOString(), qc_note: note?.trim() || null })
     .eq('id', orderItemId)
-  return error ? { ok: false, error: error.message } : { ok: true }
+    .select('id')
+  if (error) return { ok: false, error: error.message }
+  if (!data || data.length === 0) return { ok: false, error: 'The database did not save this QC result (blocked by permissions, or the item no longer exists).' }
+  return { ok: true }
 }
 
 function parseSubstageFromNoteText(text: string): WarehouseSubstage | null {
@@ -198,24 +204,41 @@ interface SubstageEntry {
   at: string
 }
 
-/** Latest substage marker (+ when it was set) per order id, for a batch of orders — one query, reduced client-side. */
+/** Latest substage marker (+ when it was set) per order id, for a batch of orders.
+ *
+ * FIX: this used one query with every order id in the URL and no paging.
+ * Past a couple of hundred orders the URL got too long (the query failed and
+ * EVERY order silently read as "no marker" = back in Quality check), and past
+ * 1000 notes the server's row cap cut off the NEWEST notes first (oldest-first
+ * order) — exactly the marker just written. Now: ids in small batches, newest
+ * first, paged, and the first note seen per order is the latest. */
 async function fetchLatestSubstages(orderIds: string[]): Promise<Map<string, SubstageEntry>> {
-  if (!orderIds.length) return new Map()
-  const supabase = createClient()
-  const { data, error } = await supabase
-    .from('order_internal_notes')
-    .select('order_id, text, created_at')
-    .in('order_id', orderIds)
-    .like('text', `${SUBSTAGE_NOTE_PREFIX}%`)
-    .order('created_at', { ascending: true }) // ascending so the last write in the loop below wins (= latest)
-  if (error) {
-    console.error('[fetchLatestSubstages]', error)
-    return new Map()
-  }
   const latest = new Map<string, SubstageEntry>()
-  for (const row of data ?? []) {
-    const substage = parseSubstageFromNoteText(row.text)
-    if (substage) latest.set(row.order_id, { substage, at: row.created_at })
+  if (!orderIds.length) return latest
+  const supabase = createClient()
+  const BATCH = 60
+  const PAGE = 1000
+  for (let i = 0; i < orderIds.length; i += BATCH) {
+    const ids = orderIds.slice(i, i + BATCH)
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from('order_internal_notes')
+        .select('order_id, text, created_at')
+        .in('order_id', ids)
+        .like('text', `${SUBSTAGE_NOTE_PREFIX}%`)
+        .order('created_at', { ascending: false })
+        .range(from, from + PAGE - 1)
+      if (error) {
+        console.error('[fetchLatestSubstages]', error)
+        break
+      }
+      for (const row of data ?? []) {
+        if (latest.has(row.order_id)) continue // newest first: the first one seen wins
+        const substage = parseSubstageFromNoteText(row.text)
+        if (substage) latest.set(row.order_id, { substage, at: row.created_at })
+      }
+      if ((data?.length ?? 0) < PAGE) break
+    }
   }
   return latest
 }
@@ -834,11 +857,15 @@ export async function confirmDelivery(
 ): Promise<{ ok: boolean; error?: string }> {
   const supabase = createClient()
   const now = new Date().toISOString()
-  const { error: updateError } = await supabase
+  const { data: updatedRows, error: updateError } = await supabase
     .from('orders')
     .update({ stage: 'delivered', stage_entered_at: now, delivered_confirmed_by: by })
     .eq('id', orderId)
+    .select('id')
   if (updateError) return { ok: false, error: updateError.message }
+  if (!updatedRows || updatedRows.length === 0) {
+    return { ok: false, error: 'The database did not change this order (blocked by permissions, or the order no longer exists).' }
+  }
 
   await supabase.from('order_stage_history').insert({
     order_id: orderId,

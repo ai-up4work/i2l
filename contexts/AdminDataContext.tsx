@@ -421,10 +421,8 @@ import {
   reassignOrderSite as realReassignOrderSite,
   addInternalNote as realAddInternalNote,
   setWarehouseSubstage as realSetWarehouseSubstage,
-  markItemQcPassed,
   packOrderReal as realPackOrder,
   markShippedReal as realMarkShipped,
-  markLocalReadyForDeliveryReal as realMarkLocalReadyForDelivery,
   setOrderPackageDetails as realSetOrderPackageDetails,
   setOrderShipping as realSetOrderShipping,
   confirmDelivery as realConfirmDelivery,
@@ -437,6 +435,7 @@ import {
 } from "@/lib/supabase/orders-admin"
 import { fetchSites, createSite, updateSite, setSiteActive, setDefaultSite } from "@/lib/supabase/sites-admin"
 
+import type { OrderPosition } from "@/lib/orders/position-shared"
 import { fetchQcIssuesForItems, markReplacementPurchased, type CustomerVisibleQcIssue } from "@/lib/supabase/qc-issues"
 
 import {
@@ -449,7 +448,6 @@ import {
   updateRequestItemDetails as updateRequestItemDetailsReal,
   declineRequestReal,
   reassignRequestReal,
-  confirmRequestReal,
   confirmRequestPaymentReal,
   sendAdminChatMessage,
   fetchOrderMessagesReal,
@@ -1103,6 +1101,19 @@ interface AdminDataContextValue {
   /** Why saving the last purchase failed (null when fine). */
   purchaseError: string | null
   clearPurchaseError: () => void
+  /** Why saving a QC pass failed (null when fine). */
+  qcError: string | null
+  clearQcError: () => void
+  /**
+   * Set or promote the stage of many orders at once, at any stage (Manager /
+   * Super Admin). Runs on the server; the caller gets a per-order result.
+   * target 'next' promotes each order one step along its own pipeline.
+   */
+  moveOrders: (
+    orderIds: string[],
+    target: OrderPosition | "next",
+    opts?: { force?: boolean },
+  ) => Promise<{ ok: boolean; moved: number; error?: string; results: { displayId?: string; ok: boolean; error?: string; to?: OrderPosition; unchanged?: boolean }[] }>
   /**
    * Resets one item's purchase record back to "needs_purchase" so it
    * reappears on the Purchases queue as its own actionable line — the
@@ -1176,7 +1187,8 @@ interface AdminDataContextValue {
   /** Records the customer's payment for this request's quote. Required before confirmRequest will do anything. Returns the REAL write's result — a caller MUST check .ok before treating this as done, since a silent real-write failure here used to leave a false "confirmed" state on screen that reverted moments later once the next refetch overwrote it with the (still-unconfirmed) truth, all while any "payment confirmed" message the caller sent had already gone out. */
   confirmPayment: (requestId: string, payment: { amount: number; method: string; reference?: string }) => Promise<{ ok: boolean; error?: string }>
   /** Moves a fully-quoted, fully-paid request to confirmed AND creates its Channel 3 order — the only way that order is created. Maps every item on the request into its own OrderItem. Returns the REAL order's display id (once the real write lands) so the caller can name the order in the confirmation message — not the local optimistic guess, which never matches what the DB actually assigns (see the function's own comment). */
-  confirmRequest: (requestId: string) => Promise<{ ok: boolean; orderDisplayId?: string; error?: string }>
+  /** Creates the order on the server and messages the customer with the order id. `customerNotified` false (with `notifyError`) means the order exists but the message did not go — the caller offers to send it by hand. */
+  confirmRequest: (requestId: string) => Promise<{ ok: boolean; orderDisplayId?: string; error?: string; customerNotified?: boolean; notifyError?: string; alreadyExisted?: boolean }>
   /** Declines/rejects a request outright — terminal, same as Manager's "close" action */
   declineRequest: (requestId: string) => void
   reassignRequest: (requestId: string, staffId: string) => void
@@ -1295,6 +1307,8 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
   const [purchases, setPurchases] = useState<Purchase[]>(INITIAL_PURCHASES)
   // Set when saving a purchase / the move to QC fails; shown on the purchase page.
   const [purchaseError, setPurchaseError] = useState<string | null>(null)
+  // Set when saving a QC pass fails; shown on the QC page.
+  const [qcError, setQcError] = useState<string | null>(null)
   const persistingPurchaseOrders = useRef<Set<string>>(new Set())
   const [ordersLoading, setOrdersLoading] = useState(true)
   // Export bin hold/release races against the debounced real-time
@@ -1720,6 +1734,8 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
           .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, scheduleOrdersRefetch)
           .on("postgres_changes", { event: "*", schema: "public", table: "order_items" }, scheduleOrdersRefetch)
           .on("postgres_changes", { event: "*", schema: "public", table: "purchases" }, scheduleOrdersRefetch)
+          // Queue moves (Pack & label, Export bin…) are written as a note on the order.
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "order_internal_notes" }, scheduleOrdersRefetch)
           .on("postgres_changes", { event: "*", schema: "public", table: "order_item_issues" }, scheduleOrdersRefetch),
     )
 
@@ -1813,11 +1829,23 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
   function persistStageChange(displayId: string, stage: OrderStage) {
     const realId = resolveRealId(displayId)
     if (!realId) return
-    if (stage === "Delivered") {
-      realConfirmDelivery(realId, "warehouse", currentUser.id)
-    } else {
-      realSetOrderStage(realId, mapOrderStageToDbStage(stage), currentUser.id)
-    }
+    // Through the server mover (lib/orders/position.ts) so the queue marker
+    // and the per-item QC marks change together with the stage — writing
+    // only the stage left an order that read as one thing and listed as another.
+    const target: OrderPosition = stage === "Ordered" ? "ordered" : stage === "Quality check" ? "qc" : stage === "Shipped" ? "shipped" : "delivered"
+    void fetch("/api/admin/orders/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderIds: [realId], target, force: true }),
+    })
+      .then(async (resp) => {
+        if (!resp.ok) {
+          const j = (await resp.json().catch(() => ({}))) as { error?: string }
+          console.error("[persistStageChange]", j.error ?? resp.status)
+        }
+      })
+      .catch((err) => console.error("[persistStageChange]", err))
+      .finally(() => loadRealOrders({ silent: true }))
   }
 
   const withStageTransition = (order: Order, targetStage: OrderStage): Order => {
@@ -1957,6 +1985,37 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     setOrders((prev) => prev.map((o) => (o.id === orderId ? withStageChange(o, STAGE_ORDER[idx - 1]) : o)))
     persistStageChange(orderId, STAGE_ORDER[idx - 1])
     return { allowed: true }
+  }
+
+  /** Set / promote many orders at once on the server (Manager / Super Admin). See the interface comment. */
+  const moveOrders = async (
+    orderIds: string[],
+    target: OrderPosition | "next",
+    opts?: { force?: boolean },
+  ): Promise<{ ok: boolean; moved: number; error?: string; results: { displayId?: string; ok: boolean; error?: string; to?: OrderPosition; unchanged?: boolean }[] }> => {
+    const overrideCheck = requireOverridePermission()
+    if (!overrideCheck.allowed) return { ok: false, moved: 0, error: overrideCheck.reason, results: [] }
+    const realIds = orderIds.map((id) => resolveRealId(id)).filter((id): id is string => !!id)
+    if (realIds.length === 0) return { ok: false, moved: 0, error: "Those orders could not be found.", results: [] }
+    try {
+      const resp = await fetch("/api/admin/orders/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds: realIds, target, force: opts?.force === true }),
+      })
+      const j = (await resp.json().catch(() => ({}))) as {
+        error?: string
+        ok?: boolean
+        moved?: number
+        results?: { displayId?: string; ok: boolean; error?: string; to?: OrderPosition; unchanged?: boolean }[]
+      }
+      if (!resp.ok) return { ok: false, moved: 0, error: j.error ?? "Could not move those orders.", results: [] }
+      // Show what the database now says, not a guess.
+      await loadRealOrders({ silent: true })
+      return { ok: j.ok === true, moved: j.moved ?? 0, results: j.results ?? [] }
+    } catch {
+      return { ok: false, moved: 0, error: "Network error while moving the orders.", results: [] }
+    }
   }
 
   const reassignSite = (orderId: string, siteId: string) => {
@@ -2487,40 +2546,36 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
         }
       }
     } else if (status === "passed" && realId) {
-      // Real, per-item write — see markItemQcPassed's own doc comment
-      // for the bug this fixes (marking one item passed used to flip
-      // the WHOLE order's substage, silently marking every sibling item
-      // as passed too). Only touches this one order_items row.
-      markItemQcPassed(purchase.orderItemId, note.trim() || "Passed QC").then((res) => {
-        if (!res.ok) {
-          console.error('[submitQcResult] markItemQcPassed failed', res.error)
-          return
-        }
-        // 'quality_check' stays the real DB stage — passing QC is
-        // tracked as a substage marker (qc_passed), not an enum change.
-        // See orders-admin.ts header for why (packOrder is what
-        // actually flips the real stage to 'shipped'). Only advance
-        // that ORDER-WIDE marker once every item on the order has
-        // actually passed individually — checked against local `orders`
-        // state, which is accurate for every item except the one just
-        // written above, so that one is assumed true rather than
-        // waiting on a refetch to see its own write reflected back.
-        const order = orders.find((o) => o.id === purchase.orderId)
-        const allItemsPassed = order?.items.every((item) => item.id === purchase.orderItemId || !!item.qcPassedAt)
-        if (allItemsPassed) {
-          if (order?.isLocal) {
-            // Local Sri Lankan shop order: nothing to pack for export or
-            // ship internationally — it's at our Sri Lanka warehouse
-            // already, so it goes straight to the Shipped ("ready for
-            // delivery") queue. Skips Pack & label, Export bin, In transit.
+      // Saved on the server (/api/admin/order-items/[id]/qc): the per-item
+      // mark is verified, and once every item has passed the same request
+      // moves the order to Pack & label (or Shipped for local shop orders).
+      // The list is only reloaded AFTER that answer — it used to reload
+      // while the order move was still being written, which could show the
+      // order back in Quality check. If the save fails, the line goes back
+      // to pending and the reason is shown instead of pretending it passed.
+      void (async () => {
+        try {
+          const resp = await fetch(`/api/admin/order-items/${purchase.orderItemId}/qc`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ note: note.trim() || "Passed QC" }),
+          })
+          const j = (await resp.json().catch(() => ({}))) as { error?: string; movedTo?: string | null }
+          if (!resp.ok) throw new Error(j.error ?? "The database did not save this QC result.")
+          if (j.movedTo === "shipped") {
             setOrders((prev) => prev.map((o) => (o.id === purchase.orderId && o.stage === "Quality check" ? withStageChange(o, "Shipped") : o)))
-            realMarkLocalReadyForDelivery(realId, currentUser.id)
-          } else {
-            realSetWarehouseSubstage(realId, "qc_passed", currentUser.id, "All items passed QC")
           }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Network error while saving."
+          console.error("[submitQcResult] QC pass failed", message)
+          setPurchases((prev) =>
+            prev.map((p) => (p.id === purchaseId ? { ...p, qcStatus: "pending" as QCStatus, qcNote: undefined, qcResolvedAt: undefined } : p)),
+          )
+          setQcError(`Could not save the QC pass: ${message}`)
+        } finally {
+          loadRealOrders({ silent: true })
         }
-        loadRealOrders({ silent: true })
-      })
+      })()
     }
   }
 
@@ -3063,7 +3118,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
    * must be on record before the request becomes a real order (matches
    * confirmRequestReal's own server-side guard in requests-admin.ts).
    */
-  const confirmRequest = async (requestId: string): Promise<{ ok: boolean; orderDisplayId?: string; error?: string }> => {
+  const confirmRequest = async (requestId: string): Promise<{ ok: boolean; orderDisplayId?: string; error?: string; customerNotified?: boolean; notifyError?: string; alreadyExisted?: boolean }> => {
     const request = requests.find((r) => r.id === requestId)
     if (!request || request.status !== "quoted") return { ok: false, error: "This request isn't ready to confirm." }
     const allQuoted = request.items.every((i) => i.quote !== undefined)
@@ -3130,11 +3185,34 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     // worse than a brief wait for the real one. userId/firstItem were
     // already resolved above (needed there for the optimistic order's
     // customerId) — reused here rather than looked up twice.
-    const res = await confirmRequestReal(requestId, userId, firstItem.note, firstItem.link, totalValue, siteId)
+    // Done on the server (lib/orders/confirm-request.ts): the order is owned
+    // by the request's own customer, linked to their chat, and the customer
+    // is messaged with the order id automatically (plus an in-app notice).
+    let res: { ok: boolean; orderDisplayId?: string; error?: string; customerNotified?: boolean; notifyError?: string; alreadyExisted?: boolean }
+    try {
+      const resp = await fetch(`/api/admin/requests/${requestId}/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ siteId }),
+      })
+      const j = (await resp.json().catch(() => ({}))) as {
+        orderDisplayId?: string
+        error?: string
+        customerNotified?: boolean
+        notifyError?: string
+        alreadyExisted?: boolean
+      }
+      res = resp.ok ? { ok: true, ...j } : { ok: false, error: j.error ?? "Could not confirm this request." }
+    } catch {
+      res = { ok: false, error: "Network error while confirming. Please try again." }
+    }
     if (res.ok) {
       loadRealOrders({ silent: true })
-      return { ok: true, orderDisplayId: res.orderDisplayId }
+      return res
     }
+    // Put the screen back to what the database says (the optimistic order above was a guess).
+    setOrders((prev) => prev.filter((o) => o.id !== newOrderId))
+    setRequests((prev) => prev.map((r) => (r.id === requestId ? { ...r, status: "quoted" } : r)))
     console.error('[confirmRequest] real write failed', res.error)
     return { ok: false, error: res.error }
   }
@@ -3341,6 +3419,9 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
     markPurchased,
     purchaseError,
     clearPurchaseError: () => setPurchaseError(null),
+    qcError,
+    clearQcError: () => setQcError(null),
+    moveOrders,
     reorderFaultyItem,
     flagUnavailable,
     qcLines,

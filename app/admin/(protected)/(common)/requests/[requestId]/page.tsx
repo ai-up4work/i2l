@@ -254,6 +254,8 @@ export default function RequestDetailPage() {
   // busy state / error surface on the Confirm button itself.
   const [confirmingOrder, setConfirmingOrder] = useState(false)
   const [confirmError, setConfirmError] = useState<string | null>(null)
+  // Shown after a successful confirm (order id + whether the customer was messaged).
+  const [confirmNotice, setConfirmNotice] = useState<string | null>(null)
   // Same reasoning, same pattern, for "Confirm payment received" — see
   // confirmPayment's own doc comment in AdminDataContext.tsx.
   const [confirmingPayment, setConfirmingPayment] = useState(false)
@@ -562,6 +564,7 @@ export default function RequestDetailPage() {
 
   const handleConfirm = async () => {
     setConfirmError(null)
+    setConfirmNotice(null)
     setConfirmingOrder(true)
     // Awaited now — the real order id only exists once confirmRequest's
     // own real write actually lands (see that function's doc comment in
@@ -573,6 +576,17 @@ export default function RequestDetailPage() {
       setConfirmError(result.error ?? "Could not confirm this request. Please try again.")
       return
     }
+    if (result.customerNotified) {
+      // The server already sent the order-id message and the in-app notice.
+      setConfirmNotice(`Order ${result.orderDisplayId} created and the customer was messaged.`)
+      return
+    }
+    if (result.alreadyExisted) {
+      setConfirmNotice(`This request already became order ${result.orderDisplayId}.`)
+      return
+    }
+    // The order exists but the automatic message didn't go: offer it by hand.
+    setConfirmNotice(`Order ${result.orderDisplayId} created, but the customer was not messaged${result.notifyError ? ` (${result.notifyError})` : ""}. Send it below.`)
     setPendingMessage({
       title: "Send order confirmation to customer?",
       text: orderConfirmedMessage(result.orderDisplayId, itemLabelFor(request.items[0].id), request.totalQuote ?? 0, request.items.length),
@@ -1515,6 +1529,17 @@ export default function RequestDetailPage() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {confirmNotice && (
+        <div className="fixed inset-x-0 bottom-6 z-40 flex justify-center px-4">
+          <div className="flex max-w-xl items-center gap-3 rounded-full bg-indigo px-5 py-2.5 text-sm text-parchment shadow-lg">
+            <span>{confirmNotice}</span>
+            <button type="button" onClick={() => setConfirmNotice(null)} className="font-semibold text-parchment/70 hover:text-parchment">
+              Dismiss
+            </button>
           </div>
         </div>
       )}

@@ -130,7 +130,7 @@ function SectionCard({
 export default function QCDetailPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
-  const { getQcLine, canActOnQcLine, submitQcResult, addQcPhoto, dataLoading, currentUser, addInternalNote, setOrderDelayedExplicit, sendChatMessage } = useAdminData()
+  const { getQcLine, canActOnQcLine, submitQcResult, addQcPhoto, dataLoading, qcError, clearQcError, currentUser, addInternalNote, setOrderDelayedExplicit, sendChatMessage } = useAdminData()
   // qcLines[].id is `${orderUuid}:${itemUuid}` (see AdminDataContext's
   // purchaseLines/qcLines derivation) — the colon can arrive
   // percent-encoded depending on how it was navigated to, exactly like
@@ -352,6 +352,16 @@ export default function QCDetailPage() {
   return (
     <>
       <div className="h-full overflow-y-auto bg-parchment font-body text-ink">
+        {qcError && (
+          <div className="mx-auto mt-3 max-w-8xl px-6">
+            <div className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              <span>{qcError}</span>
+              <button type="button" onClick={clearQcError} className="flex-none font-semibold hover:underline">
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
         {/* Top bar */}
         <div className="sticky top-0 z-20 border-b border-ink/[0.07] bg-parchment/90 backdrop-blur">
           <div className="mx-auto flex max-w-8xl items-center justify-between gap-4 px-6 py-3 lg:px-10">

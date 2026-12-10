@@ -5,12 +5,13 @@ import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { RefundNotice } from "@/components/admin/orders/OrderPaymentCard"
-import { ChevronRight, Flag, Inbox, MapPinned, MessageCircle, Package, Scale, Search, SearchX, Wallet, X } from "lucide-react"
+import { ArrowRight, ChevronRight, Flag, Inbox, MapPinned, MessageCircle, Package, Scale, Search, SearchX, Wallet, X } from "lucide-react"
 
 import { useAdminData, hoursSince, formatAge } from "@/contexts/AdminDataContext"
 import type { Channel, Order, OrderStage } from "@/types/admin"
 import { STAGE_ORDER, STAGE_AGE_THRESHOLD_HOURS, CHANNEL_LABEL } from "@/types/admin"
 import type { StatusTone } from "@/components/admin/warehouse/status-pill"
+import { POSITIONS, POSITION_LABEL, type OrderPosition } from "@/lib/orders/position-shared"
 import { AnimatedItemCardStack } from "@/components/admin/orders/AnimatedItemCardStack"
 
 // Orders: every order across all three channels, independent of the warehouse
@@ -105,7 +106,7 @@ const labelClass = "text-xs font-medium text-ink/50"
 
 export default function OrdersPage() {
   const router = useRouter()
-  const { visibleOrders, sites, permissions, updateOrderStage, reassignSite, toggleDelayed, bulkFlagDelayed, purchases, markOrderReplied } =
+  const { visibleOrders, sites, permissions, updateOrderStage, reassignSite, toggleDelayed, bulkFlagDelayed, moveOrders, purchases, markOrderReplied } =
     useAdminData()
 
   const qcFlaggedOrderIds = useMemo(
@@ -124,6 +125,8 @@ export default function OrdersPage() {
   const [dateTo, setDateTo] = useState("")
   const [sortMode, setSortMode] = useState<SortMode>("recent")
   const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [moving, setMoving] = useState(false)
+  const [moveNotice, setMoveNotice] = useState<string | null>(null)
   const [blockedReasons, setBlockedReasons] = useState<Record<string, string>>({})
   const [openSiteMenuFor, setOpenSiteMenuFor] = useState<string | null>(null)
 
@@ -198,6 +201,32 @@ export default function OrdersPage() {
   const delayedCount = visibleOrders.filter((o) => o.delayed).length
   const manualQuoteCount = visibleOrders.filter((o) => o.isManualQuote && o.stage !== "Delivered").length
   const breachCount = visibleOrders.filter((o) => !o.awaitingPayment && isOverThreshold(o.stage, hoursSince(o.stageEnteredAt))).length
+
+
+  /** Set or promote every ticked order. Offers to override when some are waiting for payment. */
+  const runMove = async (target: OrderPosition | "next") => {
+    const ids = Array.from(selected)
+    if (ids.length === 0 || moving) return
+    const what = target === "next" ? "promote" : `move to ${POSITION_LABEL[target]}`
+    if (!window.confirm(`${what[0].toUpperCase()}${what.slice(1)} ${ids.length} order${ids.length === 1 ? "" : "s"}? Customers are not messaged by this.`)) return
+    setMoving(true)
+    setMoveNotice(null)
+    let res = await moveOrders(ids, target)
+    const blocked = res.results.filter((r) => !r.ok && /waiting for payment/i.test(r.error ?? ""))
+    if (blocked.length > 0 && window.confirm(`${blocked.length} order${blocked.length === 1 ? " is" : "s are"} waiting for payment. Move ${blocked.length === 1 ? "it" : "them"} anyway?`)) {
+      const retry = await moveOrders(blocked.map((r) => r.displayId!).filter(Boolean), target, { force: true })
+      res = { ...res, moved: res.moved + retry.moved, results: [...res.results.filter((r) => r.ok), ...retry.results], ok: retry.ok }
+    }
+    setMoving(false)
+    const failed = res.results.filter((r) => !r.ok)
+    if (res.error && res.results.length === 0) setMoveNotice(res.error)
+    else if (failed.length === 0) {
+      setMoveNotice(`${res.moved} order${res.moved === 1 ? "" : "s"} moved.`)
+      setSelected(new Set())
+    } else {
+      setMoveNotice(`${res.moved} moved. ${failed.length} not moved: ${failed.slice(0, 3).map((f) => `${f.displayId ?? "order"} — ${f.error}`).join("; ")}${failed.length > 3 ? "…" : ""}`)
+    }
+  }
 
   const toggleSelect = (id: string) =>
     setSelected((prev) => {
@@ -590,7 +619,7 @@ export default function OrdersPage() {
         </div>
 
         {/* ── Selection bar (sticks to the bottom while orders are ticked) ── */}
-        {permissions.canBulkFlag && selected.size > 0 && (
+        {(permissions.canBulkFlag || permissions.canOverrideOrderStage) && selected.size > 0 && (
           <div className="sticky bottom-6 z-20 mt-6 flex justify-center">
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-2xl bg-ink px-4 py-3 text-parchment shadow-[0_24px_48px_-20px_rgba(32,36,43,0.65)]">
               <span className="text-sm font-medium">{selected.size} selected</span>
@@ -612,6 +641,47 @@ export default function OrdersPage() {
               >
                 <Flag size={14} />
                 Flag for review
+              </button>
+              {permissions.canOverrideOrderStage && (
+                <>
+                  <button
+                    type="button"
+                    disabled={moving}
+                    onClick={() => runMove("next")}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-teal px-3.5 py-2 text-xs font-semibold text-white outline-none transition-colors hover:bg-teal-deep focus-visible:ring-2 focus-visible:ring-parchment/50 disabled:opacity-60"
+                  >
+                    <ArrowRight size={14} />
+                    {moving ? "Moving…" : "Promote one step"}
+                  </button>
+                  <select
+                    disabled={moving}
+                    value=""
+                    onChange={(e) => {
+                      const v = e.target.value as OrderPosition
+                      e.target.value = ""
+                      if (v) void runMove(v)
+                    }}
+                    aria-label="Move selected orders to a stage"
+                    className="rounded-xl bg-parchment px-3 py-2 text-xs font-semibold text-ink outline-none disabled:opacity-60"
+                  >
+                    <option value="">Set stage to…</option>
+                    {POSITIONS.map((p) => (
+                      <option key={p} value={p}>
+                        {POSITION_LABEL[p]}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+        {moveNotice && (
+          <div className="fixed inset-x-0 bottom-24 z-30 flex justify-center px-4">
+            <div className="flex max-w-xl items-start gap-3 rounded-2xl bg-indigo px-5 py-3 text-sm text-parchment shadow-lg">
+              <span>{moveNotice}</span>
+              <button type="button" onClick={() => setMoveNotice(null)} className="flex-none font-semibold text-parchment/70 hover:text-parchment">
+                Dismiss
               </button>
             </div>
           </div>
